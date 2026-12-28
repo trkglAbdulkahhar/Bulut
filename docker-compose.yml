@@ -1,0 +1,166 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: iov-redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - iov-mec-net
+
+  edge-1:
+    build:
+      context: .
+      dockerfile: cluster/edge_node/Dockerfile
+    container_name: iov-edge-1
+    environment:
+      PORT: "8001"
+      RSU_ID: "1"
+      RSU_NAME: "edge-1"
+      POSITION_M: "250"
+      CPU_GHZ: "8.0"
+      CARBON_INTENSITY: "60"
+      ACTIVE_POWER_W: "110"
+      CACHE_CAPACITY: "6"
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - iov-mec-net
+
+  edge-2:
+    build:
+      context: .
+      dockerfile: cluster/edge_node/Dockerfile
+    container_name: iov-edge-2
+    environment:
+      PORT: "8002"
+      RSU_ID: "2"
+      RSU_NAME: "edge-2"
+      POSITION_M: "750"
+      CPU_GHZ: "14.0"
+      CARBON_INTENSITY: "220"
+      ACTIVE_POWER_W: "150"
+      CACHE_CAPACITY: "8"
+    ports:
+      - "8002:8002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8002/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - iov-mec-net
+
+  edge-3:
+    build:
+      context: .
+      dockerfile: cluster/edge_node/Dockerfile
+    container_name: iov-edge-3
+    environment:
+      PORT: "8003"
+      RSU_ID: "3"
+      RSU_NAME: "edge-3"
+      POSITION_M: "1250"
+      CPU_GHZ: "6.0"
+      CARBON_INTENSITY: "380"
+      ACTIVE_POWER_W: "100"
+      CACHE_CAPACITY: "4"
+    ports:
+      - "8003:8003"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - iov-mec-net
+
+  cloud:
+    build:
+      context: .
+      dockerfile: cluster/cloud_node/Dockerfile
+    container_name: iov-cloud
+    environment:
+      PORT: "8004"
+      CPU_GHZ: "40.0"
+      BASE_RTT_S: "0.060"
+      CARBON_INTENSITY: "450"
+      ACTIVE_POWER_W: "220"
+      CORE_NET_POWER_W: "180"
+    ports:
+      - "8004:8004"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8004/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    networks:
+      - iov-mec-net
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: cluster/scheduler/Dockerfile
+    container_name: iov-scheduler
+    environment:
+      EDGE1_URL: "http://edge-1:8001"
+      EDGE2_URL: "http://edge-2:8002"
+      EDGE3_URL: "http://edge-3:8003"
+      CLOUD_URL: "http://cloud:8004"
+      REDIS_URL: "redis://redis:6379/0"
+      PROJECT_ROOT: "/app"
+    volumes:
+      - ./results:/app/results:ro
+      - ./dashboard:/app/dashboard:ro
+    ports:
+      - "${SCHEDULER_PORT:-8080}:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      edge-1:
+        condition: service_healthy
+      edge-2:
+        condition: service_healthy
+      edge-3:
+        condition: service_healthy
+      cloud:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+    networks:
+      - iov-mec-net
+
+  workload-gen:
+    build:
+      context: .
+      dockerfile: cluster/workload_gen/Dockerfile
+    container_name: iov-workload-gen
+    environment:
+      SCHEDULER_URL: "http://scheduler:8000"
+      ROAD_LENGTH_M: "1500"
+      NUM_VEHICLES: "12"
+      NUM_CONTENTS: "20"
+      ZIPF_ALPHA: "0.95"
+      SEED: "42"
+    depends_on:
+      scheduler:
+        condition: service_healthy
+    networks:
+      - iov-mec-net
+
+networks:
+  iov-mec-net:
+    driver: bridge

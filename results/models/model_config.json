@@ -1,0 +1,111 @@
+{
+  "seed": 42,
+  "episode_steps": 400,
+  "state_dim": 22,
+  "action_dim": 8,
+  "stochastic_jitter_std": 0.03,
+  "rsus": [
+    {
+      "rsu_id": 1,
+      "name": "edge-1",
+      "position_m": 250.0,
+      "coverage_radius_m": 350.0,
+      "cpu_ghz": 8.0,
+      "cache_capacity": 6,
+      "carbon_intensity_g_per_kwh": 60.0,
+      "active_power_w": 110.0,
+      "bandwidth_mhz": 20.0
+    },
+    {
+      "rsu_id": 2,
+      "name": "edge-2",
+      "position_m": 750.0,
+      "coverage_radius_m": 350.0,
+      "cpu_ghz": 14.0,
+      "cache_capacity": 8,
+      "carbon_intensity_g_per_kwh": 220.0,
+      "active_power_w": 150.0,
+      "bandwidth_mhz": 20.0
+    },
+    {
+      "rsu_id": 3,
+      "name": "edge-3",
+      "position_m": 1250.0,
+      "coverage_radius_m": 350.0,
+      "cpu_ghz": 6.0,
+      "cache_capacity": 4,
+      "carbon_intensity_g_per_kwh": 380.0,
+      "active_power_w": 100.0,
+      "bandwidth_mhz": 20.0
+    }
+  ],
+  "cloud": {
+    "cpu_ghz": 40.0,
+    "base_rtt_s": 0.06,
+    "carbon_intensity_g_per_kwh": 450.0,
+    "active_power_w": 220.0,
+    "core_net_power_w": 180.0,
+    "max_queue_s": 0.5
+  },
+  "vehicle": {
+    "num_vehicles": 12,
+    "road_length_m": 1500.0,
+    "min_speed_mps": 8.0,
+    "max_speed_mps": 22.0,
+    "local_cpu_ghz": 1.5,
+    "local_power_w": 4.5,
+    "tx_power_w": 1.2,
+    "local_carbon_intensity_g_per_kwh": 120.0
+  },
+  "task": {
+    "data_min_mb": 0.5,
+    "data_max_mb": 4.0,
+    "cpu_min_gcycles": 0.15,
+    "cpu_max_gcycles": 1.2,
+    "deadline_min_s": 0.12,
+    "deadline_max_s": 0.3,
+    "state_min_mb": 10.0,
+    "state_max_mb": 25.0,
+    "num_contents": 20,
+    "zipf_alpha": 0.95,
+    "cache_hit_compute_reduction": 0.68,
+    "cache_hit_tx_reduction": 0.35,
+    "cache_write_delay_s": 0.003
+  },
+  "network": {
+    "snr_ref_linear": 250.0,
+    "ref_distance_m": 60.0,
+    "path_loss_exponent": 2.1,
+    "min_distance_m": 20.0,
+    "backhaul_rate_mbps": 500.0,
+    "backhaul_hop_delay_s": 0.008,
+    "migration_rate_mbps": 500.0,
+    "migration_handoff_delay_s": 0.01,
+    "migration_power_w": 25.0,
+    "grid_network_carbon_g_per_kwh": 280.0,
+    "max_rsu_queue_s": 0.5,
+    "step_dt_s": 0.035,
+    "mobility_dt_s": 0.18,
+    "bg_load_prob": 0.12,
+    "bg_load_min_s": 0.015,
+    "bg_load_max_s": 0.055
+  },
+  "reward": {
+    "w_latency": 0.4,
+    "w_energy": 0.2,
+    "w_carbon": 0.25,
+    "w_migration": 0.15,
+    "cache_hit_bonus": 0.15,
+    "sla_violation_penalty": 2.0,
+    "sla_overshoot_weight": 0.5,
+    "energy_ref_j": 8.0,
+    "carbon_ref_g": 0.0006,
+    "migration_ref_s": 0.05,
+    "norm_clip_max": 3.0
+  },
+  "shield": {
+    "enabled": true,
+    "safety_margin": 0.95,
+    "critical_queue_ratio": 0.92
+  }
+}

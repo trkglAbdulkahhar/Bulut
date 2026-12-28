@@ -1,0 +1,34 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE & OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local env & logs
+.env
+*.log
+
+# Keep trained models, benchmark metrics, and report plots tracked
+!results/models/
+!results/models/*.pt
+!results/models/*.json
+!results/metrics/
+!results/metrics/*.csv
+!results/metrics/*.json
+!results/plots/
+!results/plots/*.png
