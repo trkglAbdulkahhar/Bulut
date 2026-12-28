@@ -95,6 +95,17 @@ Ağ ve göç gecikmeleri işletim sistemi/yetki bağımlılığı (`tc` / `NET_A
 - **Örnek Canlı Doğrulama Ölçümü (`Safe Carbon-Aware DDQN`):** `lat=50.24 ms`, **`SLA=%100.0`**, `CO₂=0.281 mg`, `cache_hit=%45.0` (ısınma fazında).
 - **Web Dashboard (`http://localhost:8080`):** Canlı 2D IoV koridoru haritası, anlık politika değiştirme, Safe-RL Shield aç/kapa, **Trafik Patlaması (Burst)** modu ve Faz 3 kıyaslama sekmesi.
 
+### Canlı Web Dashboard Ekran Görüntüleri
+
+#### Canlı IoV Koridoru — Safe Carbon-Aware DDQN (Normal Trafik, Gerçek Redis)
+![Canlı Dashboard - Normal Trafik](docs/screenshots/dashboard_live.png)
+
+#### Canlı IoV Koridoru — Trafik Patlaması (Burst) Modu ve Safe-RL Kalkanı
+![Canlı Dashboard - Burst Trafik](docs/screenshots/dashboard_burst.png)
+
+#### Faz 3 Simülasyon Kıyaslama Tablosu ve Grafik Galerisi (Sekme 2)
+![Dashboard - Faz 3 Kıyaslama](docs/screenshots/dashboard_benchmark.png)
+
 ---
 
 ## 5. Hızlı Başlangıç
@@ -169,6 +180,8 @@ bulut/
 │   ├── run_local_cluster.py         # Docker olmadan 6 mikroservisi yerel başlatma
 │   └── verify_cluster_e2e.py        # Uçtan uca HTTP + WebSocket doğrulama testi
 ├── dashboard/                       # Canlı IoV haritası ve kıyaslama Web arayüzü
+├── docs/
+│   └── screenshots/                 # Canlı Dashboard ekran görüntüleri (1440×900)
 └── results/                         # Tekrarlanabilir deney çıktıları
     ├── models/                      # safe_ddqn.pt, std_ddqn.pt, model_config.json
     ├── metrics/                     # benchmark_summary.csv/.json, training_curves.json

@@ -18,15 +18,20 @@ const PLOT_LABELS = {
   "05_pareto_latency_carbon.png": "Gecikme – Karbon Pareto Dengesi (SLA Başarımı)",
 };
 
-// Tab switching
+// Tab switching (+ optional ?tab=benchmark deep-link)
+function activateTab(tabName) {
+  document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabName}`));
+}
+
 document.querySelectorAll(".tab-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
-    btn.classList.add("active");
-    document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
-  });
+  btn.addEventListener("click", () => activateTab(btn.dataset.tab));
 });
+
+const initialTab = new URLSearchParams(location.search).get("tab");
+if (initialTab === "benchmark" || initialTab === "live") {
+  activateTab(initialTab);
+}
 
 // Policy buttons
 document.querySelectorAll(".pol-btn").forEach((btn) => {
@@ -163,13 +168,21 @@ function updateUI(state) {
     })
     .join("");
 
-  // Track newest beam animation
+  // Track newest beam animation (and seed 2 recent beams on initial load)
   if (state.recent_events && state.recent_events.length > 0) {
-    const newest = state.recent_events[0];
-    if (newest.task_id !== lastSeenTaskId) {
-      lastSeenTaskId = newest.task_id;
-      activeBeams.push({ event: newest, born: performance.now() });
-      if (activeBeams.length > 14) activeBeams.shift();
+    if (lastSeenTaskId === null) {
+      const nowMs = performance.now();
+      state.recent_events.slice(0, 3).forEach((ev, idx) => {
+        activeBeams.push({ event: ev, born: nowMs - idx * 140 });
+      });
+      lastSeenTaskId = state.recent_events[0].task_id;
+    } else {
+      const newest = state.recent_events[0];
+      if (newest.task_id !== lastSeenTaskId) {
+        lastSeenTaskId = newest.task_id;
+        activeBeams.push({ event: newest, born: performance.now() });
+        if (activeBeams.length > 14) activeBeams.shift();
+      }
     }
   }
 
@@ -392,7 +405,7 @@ async function loadBenchmark() {
         const cap = PLOT_LABELS[fname] || fname;
         return `
           <div class="plot-card" onclick="openLightbox('${src}')">
-            <img src="${src}" alt="${cap}" loading="lazy" />
+            <img src="${src}" alt="${cap}" />
             <div class="plot-caption">${cap}</div>
           </div>`;
       })
@@ -423,6 +436,7 @@ function connectWS() {
   };
 }
 
+fetch("/api/live").then((r) => r.json()).then(updateUI).catch(() => {});
 loadBenchmark();
 connectWS();
 requestAnimationFrame(drawCanvas);
