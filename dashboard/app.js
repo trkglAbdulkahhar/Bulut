@@ -225,22 +225,30 @@ function drawCanvas() {
   const roadLen = liveState ? liveState.road_length_m : 1500;
   const xOf = (m) => padX + (m / roadLen) * roadW;
 
-  // Cloud node
+  // Cloud node (auto-sized with measureText so text never overflows)
+  const cloudTitle = "UZAK BULUT (40 GHz • 450 gCO₂/kWh)";
+  const cQ = liveState && liveState.cloud ? (liveState.cloud.queue_s * 1000).toFixed(0) : "0";
+  const cloudSub = `Base RTT: 60ms • Kuyruk: ${cQ}ms`;
+  ctx.font = "bold 12px sans-serif";
+  const cloudTitleW = ctx.measureText(cloudTitle).width;
+  ctx.font = "11px sans-serif";
+  const cloudSubW = ctx.measureText(cloudSub).width;
+  const cloudBoxW = Math.max(256, Math.ceil(Math.max(cloudTitleW, cloudSubW)) + 32);
+
   ctx.fillStyle = "#1e293b";
   ctx.strokeStyle = "#ef4444";
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(cloudX - 105, cloudY - 22, 210, 44, 10);
+  ctx.roundRect(cloudX - cloudBoxW / 2, cloudY - 22, cloudBoxW, 44, 10);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = "#f8fafc";
   ctx.font = "bold 12px sans-serif";
   ctx.textAlign = "center";
-  ctx.fillText("UZAK BULUT (40 GHz • 450 gCO₂/kWh)", cloudX, cloudY - 2);
+  ctx.fillText(cloudTitle, cloudX, cloudY - 2);
   ctx.fillStyle = "#94a3b8";
   ctx.font = "11px sans-serif";
-  const cQ = liveState && liveState.cloud ? (liveState.cloud.queue_s * 1000).toFixed(0) : "0";
-  ctx.fillText(`Base RTT: 60ms • Kuyruk: ${cQ}ms`, cloudX, cloudY + 14);
+  ctx.fillText(cloudSub, cloudX, cloudY + 14);
 
   // RSUs + coverage arcs
   const rsus = liveState ? liveState.rsus : [];
@@ -272,22 +280,30 @@ function drawCanvas() {
     ctx.fill();
     ctx.stroke();
 
-    // RSU tower box
+    // RSU tower box (auto-sized with measureText)
+    const rsuTitle = `RSU-${r.rsu_id} (${r.cpu_ghz}GHz)`;
+    const rsuSub = `${r.carbon_intensity_g_per_kwh}g • Q:${(r.queue_s * 1000).toFixed(0)}ms`;
+    ctx.font = "bold 12px sans-serif";
+    const rsuW1 = ctx.measureText(rsuTitle).width;
+    ctx.font = "11px sans-serif";
+    const rsuW2 = ctx.measureText(rsuSub).width;
+    const rsuBoxW = Math.max(156, Math.ceil(Math.max(rsuW1, rsuW2)) + 28);
+
     ctx.fillStyle = "#111827";
     ctx.strokeStyle = col;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(rx - 74, rsuY - 22, 148, 44, 8);
+    ctx.roundRect(rx - rsuBoxW / 2, rsuY - 22, rsuBoxW, 44, 8);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = "#f8fafc";
     ctx.font = "bold 12px sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(`RSU-${r.rsu_id} (${r.cpu_ghz}GHz)`, rx, rsuY - 4);
+    ctx.fillText(rsuTitle, rx, rsuY - 4);
     ctx.fillStyle = col;
     ctx.font = "11px sans-serif";
-    ctx.fillText(`${r.carbon_intensity_g_per_kwh}g • Q:${(r.queue_s * 1000).toFixed(0)}ms`, rx, rsuY + 13);
+    ctx.fillText(rsuSub, rx, rsuY + 13);
   });
 
   // Highway road

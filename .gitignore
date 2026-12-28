@@ -23,6 +23,10 @@ desktop.ini
 .env
 *.log
 
+# Course assignment & reference documents (keep local, exclude from Git)
+*.pdf
+*.docx
+
 # Keep trained models, benchmark metrics, and report plots tracked
 !results/models/
 !results/models/*.pt
