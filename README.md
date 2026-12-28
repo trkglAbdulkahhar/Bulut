@@ -49,7 +49,7 @@ Ayrıntılı matematiksel formülasyon için [ARCHITECTURE.md](ARCHITECTURE.md) 
 
 ---
 
-## 3. Faz 3 Deney Sonuçları (6 Yöntem Kıyaslaması)
+## 3. Simülasyon Kıyaslaması ve Deney Sonuçları
 
 Tüm DRL modelleri **GPU gerektirmeden CPU üzerinde** 350 episode (`seed=42`) ile eğitilmiş ve 6 yöntem **15 ayrı held-out test episode'u** (6.000 görev) üzerinde değerlendirilmiştir:
 
@@ -93,18 +93,18 @@ Ağ ve göç gecikmeleri işletim sistemi/yetki bağımlılığı (`tc` / `NET_A
 - **7 Servis:** `redis` (`redis:7-alpine`), `edge-1` (`8001`), `edge-2` (`8002`), `edge-3` (`8003`), `cloud` (`8004`), `scheduler` (`8080 -> 8000`), `workload-gen`.
 - **Gerçek Redis 7 LRU Önbelleği:** `ZADD`/`ZSCORE`/`ZREMRANGEBYRANK` ile RSU başına gerçek zamanlı LRU önbellekleme (`cache_backend: "redis"`).
 - **Örnek Canlı Doğrulama Ölçümü (`Safe Carbon-Aware DDQN`):** `lat=50.24 ms`, **`SLA=%100.0`**, `CO₂=0.281 mg`, `cache_hit=%45.0` (ısınma fazında).
-- **Web Dashboard (`http://localhost:8080`):** Canlı 2D IoV koridoru haritası, anlık politika değiştirme, Safe-RL Shield aç/kapa, **Trafik Patlaması (Burst)** modu ve Faz 3 kıyaslama sekmesi.
+- **Web Dashboard (`http://localhost:8080`):** Canlı 2D IoV koridoru haritası, anlık politika değiştirme, SLA Kalkanı aç/kapa, **Yük: Patlama (Burst)** modu ve deney sonuçları sekmesi.
 
 ### Canlı Web Dashboard Ekran Görüntüleri
 
-#### Canlı IoV Koridoru — Safe Carbon-Aware DDQN (Normal Trafik, Gerçek Redis)
+#### Canlı İzleme — Safe DDQN (Normal Yük, Gerçek Redis)
 ![Canlı Dashboard - Normal Trafik](docs/screenshots/dashboard_live.png)
 
-#### Canlı IoV Koridoru — Trafik Patlaması (Burst) Modu ve Safe-RL Kalkanı
+#### Canlı İzleme — Yoğun / Patlama Yükü ve SLA Kalkanı
 ![Canlı Dashboard - Burst Trafik](docs/screenshots/dashboard_burst.png)
 
-#### Faz 3 Simülasyon Kıyaslama Tablosu ve Grafik Galerisi (Sekme 2)
-![Dashboard - Faz 3 Kıyaslama](docs/screenshots/dashboard_benchmark.png)
+#### Deney Sonuçları — Simülasyon Kıyaslama Tablosu ve Grafikler
+![Dashboard - Deney Sonuçları](docs/screenshots/dashboard_benchmark.png)
 
 ---
 
@@ -145,7 +145,7 @@ python -m cluster.run_local_cluster
 # Web Dashboard: http://127.0.0.1:8080
 ```
 
-### Faz 2 & Faz 3 Deneylerini Yeniden Üretme
+### Simülasyon ve Eğitim Deneylerini Yeniden Üretme
 ```bash
 # 1. Ortam birim testleri ve 4 baseline doğrulaması
 python -m sim.experiments.test_phase2

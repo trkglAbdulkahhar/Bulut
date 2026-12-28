@@ -3,116 +3,121 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>IoV-MEC Safe & Carbon-Aware DRL Zamanlama Platformu</title>
+  <title>IoV-MEC Kaynak Zamanlama</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <div class="logo-dot"></div>
-      <div>
-        <h1>IoV-MEC Safe &amp; Carbon-Aware DRL Platformu</h1>
-        <p class="subtitle">3C Kaynak Zamanlama • Hareketlilik Farkında Servis Göçü • Safe-RL Kalkanı • Karbon Optimizasyonu</p>
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>IoV-MEC Kaynak Zamanlama</h1>
+        <p class="subtitle">Araç-kenar-bulut görev dağıtım paneli</p>
       </div>
-    </div>
-    <div class="status-group">
-      <span id="ws-badge" class="pill pill-warn">Bağlanıyor...</span>
-      <span id="cache-badge" class="pill pill-neutral">Cache: —</span>
-      <div id="node-pills" class="node-pills"></div>
+      <details class="status-details">
+        <summary class="status-summary">
+          <span id="status-dot" class="status-dot warn"></span>
+          <span id="status-text">Bağlanıyor...</span>
+        </summary>
+        <div id="status-popover" class="status-popover">
+          <div class="popover-row">Düğüm bilgisi bekleniyor...</div>
+        </div>
+      </details>
     </div>
   </header>
 
   <nav class="tabs">
-    <button class="tab-btn active" data-tab="live">Canlı IoV &amp; Konteyner Test Yatağı</button>
-    <button class="tab-btn" data-tab="benchmark">Faz 3 Simülasyon Kıyaslaması &amp; Grafikler</button>
+    <div class="tabs-inner">
+      <button class="tab-btn active" data-tab="live">Canlı İzleme</button>
+      <button class="tab-btn" data-tab="benchmark">Deney Sonuçları</button>
+    </div>
   </nav>
 
   <main class="container">
-    <!-- TAB 1: LIVE CLUSTER -->
+    <!-- TAB 1: CANLI İZLEME -->
     <section id="tab-live" class="tab-panel active">
       <div class="controls-card">
         <div class="control-block">
-          <span class="control-label">Aktif Zamanlama Politikası</span>
+          <span class="control-label">Zamanlama Politikası</span>
           <div id="policy-buttons" class="btn-group">
-            <button data-policy="safe_ddqn" class="pol-btn active">Safe Carbon-Aware DDQN</button>
-            <button data-policy="std_ddqn" class="pol-btn">Double DQN (Standard)</button>
-            <button data-policy="greedy" class="pol-btn">Greedy (Latency)</button>
-            <button data-policy="nearest_edge" class="pol-btn">Nearest Edge</button>
+            <button data-policy="safe_ddqn" class="pol-btn active">Safe DDQN</button>
+            <button data-policy="std_ddqn" class="pol-btn">Double DQN</button>
+            <button data-policy="greedy" class="pol-btn">Greedy</button>
+            <button data-policy="nearest_edge" class="pol-btn">En Yakın RSU</button>
             <button data-policy="round_robin" class="pol-btn">Round-Robin</button>
-            <button data-policy="local_only" class="pol-btn">Local-Only</button>
+            <button data-policy="local_only" class="pol-btn">Yerel</button>
           </div>
         </div>
         <div class="control-block right-controls">
-          <button id="btn-shield" class="toggle-btn on">Safe-RL Shield: AÇIK</button>
-          <button id="btn-traffic" class="toggle-btn">Trafik: Normal</button>
-          <button id="btn-reset" class="action-btn">Metrikleri Sıfırla</button>
+          <button id="btn-shield" class="toggle-btn on">SLA Kalkanı: Açık</button>
+          <button id="btn-traffic" class="toggle-btn">Yük: Normal</button>
+          <button id="btn-reset" class="action-btn">Sıfırla</button>
         </div>
       </div>
 
       <!-- KPI GRID -->
       <div class="kpi-grid">
         <div class="kpi-card">
-          <div class="kpi-title">Ortalama / p99 Gecikme</div>
+          <div class="kpi-title">Ort. Gecikme</div>
           <div class="kpi-value"><span id="kpi-lat">0.0</span> <small>ms</small></div>
           <div class="kpi-sub">p99: <span id="kpi-p99">0.0</span> ms</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-title">SLA Başarımı</div>
-          <div class="kpi-value good"><span id="kpi-sla">100.0</span><small>%</small></div>
+          <div class="kpi-title">SLA Oranı</div>
+          <div class="kpi-value ok"><span id="kpi-sla">100.0</span><small>%</small></div>
           <div class="kpi-sub">İhlal: <span id="kpi-sla-v">0.00</span>%</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-title">Görev Başı Karbon</div>
-          <div class="kpi-value green"><span id="kpi-co2">0.000</span> <small>mgCO₂</small></div>
+          <div class="kpi-title">Karbon Salımı</div>
+          <div class="kpi-value"><span id="kpi-co2">0.000</span> <small>mgCO₂</small></div>
           <div class="kpi-sub">Toplam: <span id="kpi-co2-tot">0.0000</span> gCO₂</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-title">Kenar Önbellek İsabeti</div>
-          <div class="kpi-value blue"><span id="kpi-cache">0.0</span><small>%</small></div>
+          <div class="kpi-title">Önbellek İsabeti</div>
+          <div class="kpi-value"><span id="kpi-cache">0.0</span><small>%</small></div>
           <div class="kpi-sub">Ort. Enerji: <span id="kpi-energy">0.00</span> J</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-title">Servis Göç Oranı</div>
-          <div class="kpi-value purple"><span id="kpi-mig">0.0</span><small>%</small></div>
-          <div class="kpi-sub">İşlenen Görev: <span id="kpi-total">0</span></div>
+          <div class="kpi-title">Göç Oranı</div>
+          <div class="kpi-value"><span id="kpi-mig">0.0</span><small>%</small></div>
+          <div class="kpi-sub">İşlenen: <span id="kpi-total">0</span> görev</div>
         </div>
         <div class="kpi-card">
-          <div class="kpi-title">Safe-RL Kalkan Müdahalesi</div>
-          <div class="kpi-value warn"><span id="kpi-shield">0.0</span><small>%</small></div>
-          <div class="kpi-sub">Politika: <span id="kpi-pol">—</span></div>
+          <div class="kpi-title">Kalkan Müdahalesi</div>
+          <div class="kpi-value"><span id="kpi-shield">0.0</span><small>%</small></div>
+          <div class="kpi-sub" id="kpi-shield-sub">Son 200 istek</div>
         </div>
       </div>
 
       <!-- LIVE 2D IOV MAP -->
       <div class="card map-card">
         <div class="card-header">
-          <h2>Canlı IoV Koridoru (1500m) — Araç Hareketleri, RSU Kapsama, Redis Önbellek ve Boşaltma Akışı</h2>
+          <h2>IoV Koridoru (1500 m)</h2>
           <div class="legend">
-            <span><i class="dot" style="background:#10b981"></i>Önbellek İsabeti (Hit)</span>
-            <span><i class="dot" style="background:#38bdf8"></i>Kenar Boşaltma</span>
-            <span><i class="dot" style="background:#a855f7"></i>Servis Göçü (Migration)</span>
-            <span><i class="dot" style="background:#ef4444"></i>Uzak Bulut</span>
-            <span><i class="dot" style="background:#94a3b8"></i>Yerel (Local)</span>
+            <span><i class="dot" style="background:#16a34a"></i>Önbellek İsabeti</span>
+            <span><i class="dot" style="background:#2563eb"></i>Kenar</span>
+            <span><i class="dot" style="background:#7c3aed"></i>Servis Göçü</span>
+            <span><i class="dot" style="background:#dc2626"></i>Bulut</span>
+            <span><i class="dot" style="background:#64748b"></i>Yerel</span>
           </div>
         </div>
-        <canvas id="iov-canvas" width="1180" height="330"></canvas>
+        <canvas id="iov-canvas" width="1180" height="310"></canvas>
       </div>
 
       <!-- DISTRIBUTION + RSU CARDS -->
       <div class="two-col">
         <div class="card">
-          <h2>Hedef Düğüm Dağılımı (Canlı)</h2>
+          <h2>Düğüm Dağılımı</h2>
           <div id="target-bars" class="bar-list"></div>
         </div>
         <div class="card">
-          <h2>Kenar RSU Önbellek &amp; Kuyruk Durumu</h2>
+          <h2>RSU Durumu</h2>
           <div id="rsu-cards" class="rsu-grid"></div>
         </div>
       </div>
 
       <!-- LIVE EVENT LOG -->
       <div class="card">
-        <h2>Canlı Karar ve Konteyner İcra Günlüğü (Son 12 Görev)</h2>
+        <h2>Son İstekler</h2>
         <div class="table-wrap">
           <table>
             <thead>
@@ -121,10 +126,10 @@
                 <th>Araç</th>
                 <th>Konum</th>
                 <th>İçerik</th>
-                <th>Hedef Düğüm</th>
+                <th>Hedef</th>
                 <th>Gecikme / SLA</th>
                 <th>Karbon</th>
-                <th>Durum Etiketleri</th>
+                <th>Durum</th>
               </tr>
             </thead>
             <tbody id="events-tbody"></tbody>
@@ -133,12 +138,12 @@
       </div>
     </section>
 
-    <!-- TAB 2: BENCHMARK & PLOTS -->
+    <!-- TAB 2: DENEY SONUÇLARI -->
     <section id="tab-benchmark" class="tab-panel">
       <div class="card">
         <div class="card-header">
-          <h2>Faz 3 — 6 Yöntem Held-Out Simülasyon Kıyaslaması (15 Episode × 400 Adım = 6.000 Görev)</h2>
-          <span id="bench-meta" class="pill pill-neutral">Yükleniyor...</span>
+          <h2>Simülasyon Kıyaslaması</h2>
+          <span id="bench-meta" class="meta-text">Yükleniyor...</span>
         </div>
         <div class="table-wrap">
           <table>
@@ -152,7 +157,7 @@
                 <th>Karbon (mgCO₂)</th>
                 <th>SLA İhlali (%)</th>
                 <th>Kalkan (%)</th>
-                <th>Cache Hit (%)</th>
+                <th>Önbellek (%)</th>
                 <th>Göç (%)</th>
               </tr>
             </thead>
@@ -162,7 +167,7 @@
       </div>
 
       <div class="card">
-        <h2>Rapor ve Sunum Grafikleri (Yakınlaştırmak İçin Tıklayın)</h2>
+        <h2>Deney Grafikleri</h2>
         <div id="plots-grid" class="plots-grid"></div>
       </div>
     </section>

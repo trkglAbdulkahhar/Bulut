@@ -1,21 +1,22 @@
 let liveState = null;
 let activeBeams = [];
 let lastSeenTaskId = null;
+let wsConnected = false;
 
 const TARGET_COLORS = {
-  local: "#94a3b8",
-  "edge-1": "#10b981",
-  "edge-2": "#38bdf8",
-  "edge-3": "#f59e0b",
-  cloud: "#ef4444",
+  local: "#64748b",
+  "edge-1": "#16a34a",
+  "edge-2": "#2563eb",
+  "edge-3": "#d97706",
+  cloud: "#dc2626",
 };
 
 const PLOT_LABELS = {
-  "01_training_curves.png": "Eğitim Ödül Yakınsaması, Safe-RL SLA Koruması ve Karbon Düşüşü",
-  "02_latency_and_sla.png": "Ortalama & p99 Gecikme ve SLA İhlal Oranı Kıyaslaması",
-  "03_carbon_and_energy.png": "Karbon Salımı, Enerji Tüketimi ve Hedef Düğüm Dağılımı",
-  "04_reward_cache_migration.png": "Toplam Çok Amaçlı Ödül, Önbellek İsabeti ve Servis Göçü",
-  "05_pareto_latency_carbon.png": "Gecikme – Karbon Pareto Dengesi (SLA Başarımı)",
+  "01_training_curves.png": "Eğitim Ödül Yakınsaması, SLA Koruması ve Karbon Düşüşü",
+  "02_latency_and_sla.png": "Ortalama / p99 Gecikme ve SLA İhlal Oranı",
+  "03_carbon_and_energy.png": "Karbon Salımı, Enerji Tüketimi ve Düğüm Dağılımı",
+  "04_reward_cache_migration.png": "Toplam Ödül, Önbellek İsabeti ve Servis Göçü",
+  "05_pareto_latency_carbon.png": "Gecikme ve Karbon Pareto Dengesi",
 };
 
 // Tab switching (+ optional ?tab=benchmark deep-link)
@@ -44,7 +45,7 @@ document.querySelectorAll(".pol-btn").forEach((btn) => {
   });
 });
 
-// Safe-RL Shield toggle
+// SLA Shield toggle
 document.getElementById("btn-shield").addEventListener("click", async () => {
   if (!liveState) return;
   await fetch("/api/policy", {
@@ -81,23 +82,46 @@ function openLightbox(src) {
   lightbox.classList.remove("hidden");
 }
 
+function updateHeaderStatus(state) {
+  const dot = document.getElementById("status-dot");
+  const text = document.getElementById("status-text");
+  const popover = document.getElementById("status-popover");
+
+  if (!state) {
+    dot.className = "status-dot warn";
+    text.textContent = "Bağlanıyor...";
+    return;
+  }
+
+  const nodes = [];
+  (state.rsus || []).forEach((r) => nodes.push({ name: r.name, ok: r.status === "ok", info: `${r.cpu_ghz} GHz, ${(r.queue_s * 1000).toFixed(0)} ms` }));
+  if (state.cloud) {
+    nodes.push({ name: "cloud", ok: state.cloud.status === "ok", info: `${state.cloud.cpu_ghz} GHz, ${(state.cloud.queue_s * 1000).toFixed(0)} ms` });
+  }
+  const onlineCount = nodes.filter((n) => n.ok).length;
+  const allOk = wsConnected && onlineCount === nodes.length && nodes.length > 0;
+  const cacheLabel = state.cache_backend === "redis" ? "Redis" : "Yerel Önbellek";
+
+  dot.className = `status-dot ${allOk ? "ok" : wsConnected ? "warn" : "err"}`;
+  const connLabel = wsConnected ? "Canlı" : "Bağlantı kesik";
+  text.textContent = `${connLabel} · ${cacheLabel} · ${onlineCount}/${nodes.length} düğüm çevrimiçi`;
+
+  popover.innerHTML = nodes
+    .map(
+      (n) => `
+      <div class="popover-row">
+        <span><span class="status-dot ${n.ok ? "ok" : "err"}" style="margin-right:6px"></span>${n.name}</span>
+        <span style="color:#6b7280">${n.ok ? n.info : "çevrimdışı"}</span>
+      </div>`
+    )
+    .join("");
+}
+
 function updateUI(state) {
   liveState = state;
   const m = state.metrics;
 
-  document.getElementById("cache-badge").textContent = `Cache: ${state.cache_backend}`;
-
-  // Node health pills
-  const pills = [];
-  (state.rsus || []).forEach((r) => {
-    const cls = r.status === "ok" ? "pill-ok" : "pill-err";
-    pills.push(`<span class="pill ${cls}">${r.name}: ${r.status === "ok" ? "OK" : "OFF"}</span>`);
-  });
-  if (state.cloud) {
-    const cls = state.cloud.status === "ok" ? "pill-ok" : "pill-err";
-    pills.push(`<span class="pill ${cls}">cloud: ${state.cloud.status === "ok" ? "OK" : "OFF"}</span>`);
-  }
-  document.getElementById("node-pills").innerHTML = pills.join("");
+  updateHeaderStatus(state);
 
   // Active policy button
   document.querySelectorAll(".pol-btn").forEach((b) => {
@@ -106,19 +130,23 @@ function updateUI(state) {
 
   // Shield & traffic buttons
   const shieldBtn = document.getElementById("btn-shield");
-  shieldBtn.textContent = `Safe-RL Shield: ${state.safe_shield_enabled ? "AÇIK" : "KAPALI"}`;
+  shieldBtn.textContent = `SLA Kalkanı: ${state.safe_shield_enabled ? "Açık" : "Kapalı"}`;
   shieldBtn.classList.toggle("on", !!state.safe_shield_enabled);
 
   const trafficBtn = document.getElementById("btn-traffic");
   const isBurst = state.traffic_mode === "burst";
-  trafficBtn.textContent = isBurst ? "Trafik: PATLAMA (Burst)" : "Trafik: Normal";
+  trafficBtn.textContent = isBurst ? "Yük: Patlama" : "Yük: Normal";
   trafficBtn.classList.toggle("burst", isBurst);
 
   // KPIs
   document.getElementById("kpi-lat").textContent = m.mean_latency_ms.toFixed(1);
   document.getElementById("kpi-p99").textContent = m.p99_latency_ms.toFixed(1);
-  document.getElementById("kpi-sla").textContent = m.sla_compliance_pct.toFixed(2);
+
+  const slaEl = document.getElementById("kpi-sla");
+  slaEl.textContent = m.sla_compliance_pct.toFixed(2);
+  slaEl.parentElement.className = `kpi-value ${m.sla_compliance_pct >= 98 ? "ok" : m.sla_compliance_pct >= 90 ? "warn" : "err"}`;
   document.getElementById("kpi-sla-v").textContent = m.sla_violation_pct.toFixed(2);
+
   document.getElementById("kpi-co2").textContent = m.mean_carbon_mg.toFixed(3);
   document.getElementById("kpi-co2-tot").textContent = m.total_carbon_g.toFixed(4);
   document.getElementById("kpi-cache").textContent = m.cache_hit_pct.toFixed(1);
@@ -126,15 +154,15 @@ function updateUI(state) {
   document.getElementById("kpi-mig").textContent = m.migration_rate_pct.toFixed(1);
   document.getElementById("kpi-total").textContent = m.total_tasks;
   document.getElementById("kpi-shield").textContent = m.shield_intervention_pct.toFixed(1);
-  document.getElementById("kpi-pol").textContent = state.active_policy_label;
+  document.getElementById("kpi-shield-sub").textContent = state.safe_shield_enabled ? "Kalkan etkin" : "Kalkan devre dışı";
 
   // Target distribution bars
   const tc = m.target_counts || {};
   const total = Math.max(1, Object.values(tc).reduce((a, b) => a + b, 0));
   const labels = [
-    ["edge-1", "RSU-1 Yeşil (60 gCO₂/kWh)"],
-    ["edge-2", "RSU-2 Hibrit (220 gCO₂/kWh)"],
-    ["edge-3", "RSU-3 Şebeke (380 gCO₂/kWh)"],
+    ["edge-1", "RSU-1 (60 gCO₂/kWh)"],
+    ["edge-2", "RSU-2 (220 gCO₂/kWh)"],
+    ["edge-3", "RSU-3 (380 gCO₂/kWh)"],
     ["cloud", "Uzak Bulut (450 gCO₂/kWh)"],
     ["local", "Yerel Araç (120 gCO₂/kWh)"],
   ];
@@ -154,21 +182,21 @@ function updateUI(state) {
   document.getElementById("rsu-cards").innerHTML = (state.rsus || [])
     .map((r) => {
       const qPct = Math.round(r.queue_ratio * 100);
-      const qColor = qPct > 75 ? "#ef4444" : qPct > 40 ? "#f59e0b" : "#10b981";
+      const qColor = qPct > 75 ? "#dc2626" : qPct > 40 ? "#d97706" : "#2563eb";
       const chips = (r.cached_items || []).length
         ? r.cached_items.map((c) => `<span class="chip">C${c}</span>`).join("")
-        : `<span style="color:#64748b">Boş</span>`;
+        : `<span style="color:#9ca3af;font-size:0.72rem">Boş</span>`;
       return `
         <div class="rsu-box">
-          <h3><span>${r.name.toUpperCase()} (${r.position_m}m)</span><span>${r.cpu_ghz} GHz</span></h3>
-          <div style="color:#94a3b8">${r.carbon_intensity_g_per_kwh} gCO₂/kWh • Kuyruk: ${(r.queue_s * 1000).toFixed(0)}ms</div>
+          <h3><span>RSU-${r.rsu_id} (${r.position_m} m)</span><span>${r.cpu_ghz} GHz</span></h3>
+          <div class="rsu-meta">${r.carbon_intensity_g_per_kwh} gCO₂/kWh, Kuyruk: ${(r.queue_s * 1000).toFixed(0)} ms</div>
           <div class="bar-track" style="margin-top:6px"><div class="bar-fill" style="width:${qPct}%;background:${qColor}"></div></div>
           <div class="chips">${chips}</div>
         </div>`;
     })
     .join("");
 
-  // Track newest beam animation (and seed 2 recent beams on initial load)
+  // Track newest beam animation (and seed recent beams on initial load)
   if (state.recent_events && state.recent_events.length > 0) {
     if (lastSeenTaskId === null) {
       const nowMs = performance.now();
@@ -189,17 +217,17 @@ function updateUI(state) {
   // Event log table
   const rows = (state.recent_events || []).slice(0, 12).map((e) => {
     const tags = [];
-    if (e.cache_hit) tags.push('<span class="tag tag-hit">CACHE HIT</span>');
-    if (e.migrated) tags.push(`<span class="tag tag-mig">MIG +${e.migration_ms.toFixed(0)}ms</span>`);
-    if (e.shield_intervened) tags.push('<span class="tag tag-shield">SAFE SHIELD</span>');
-    tags.push(e.sla_violated ? '<span class="tag tag-fail">SLA İHLAL</span>' : '<span class="tag tag-ok">SLA OK</span>');
+    if (e.cache_hit) tags.push('<span class="tag tag-hit">İsabet</span>');
+    if (e.migrated) tags.push(`<span class="tag tag-mig">Göç +${e.migration_ms.toFixed(0)} ms</span>`);
+    if (e.shield_intervened) tags.push('<span class="tag tag-shield">Kalkan</span>');
+    tags.push(e.sla_violated ? '<span class="tag tag-fail">SLA İhlali</span>' : '<span class="tag tag-ok">SLA Tamam</span>');
     return `
       <tr>
         <td><code>${e.task_id}</code></td>
         <td>V-${e.vehicle_id}</td>
-        <td>${e.position_m}m</td>
+        <td>${e.position_m} m</td>
         <td>C${e.content_id}</td>
-        <td><strong style="color:${TARGET_COLORS[e.target_label] || '#e2e8f0'}">${e.target_label}</strong></td>
+        <td><strong style="color:${TARGET_COLORS[e.target_label] || '#1f2937'}">${e.target_label}</strong></td>
         <td>${e.latency_ms.toFixed(1)} / ${e.deadline_ms.toFixed(0)} ms</td>
         <td>${e.carbon_mg.toFixed(3)} mg</td>
         <td>${tags.join("")}</td>
@@ -216,151 +244,171 @@ function drawCanvas() {
   const H = canvas.height;
   ctx.clearRect(0, 0, W, H);
 
-  const padX = 55;
+  // Flat light schematic background
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillRect(0, 0, W, H);
+
+  const padX = 52;
   const roadW = W - padX * 2;
-  const roadY = 250;
-  const rsuY = 148;
+  const roadY = 238;
+  const rsuY = 140;
   const cloudX = W / 2;
-  const cloudY = 40;
+  const cloudY = 38;
   const roadLen = liveState ? liveState.road_length_m : 1500;
   const xOf = (m) => padX + (m / roadLen) * roadW;
 
-  // Cloud node (auto-sized with measureText so text never overflows)
-  const cloudTitle = "UZAK BULUT (40 GHz • 450 gCO₂/kWh)";
+  // Cloud node (flat light box, auto-sized via measureText)
+  const cloudTitle = "Uzak Bulut (40 GHz, 450 gCO₂/kWh)";
   const cQ = liveState && liveState.cloud ? (liveState.cloud.queue_s * 1000).toFixed(0) : "0";
-  const cloudSub = `Base RTT: 60ms • Kuyruk: ${cQ}ms`;
-  ctx.font = "bold 12px sans-serif";
+  const cloudSub = `Temel RTT: 60 ms, Kuyruk: ${cQ} ms`;
+  ctx.font = "600 12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
   const cloudTitleW = ctx.measureText(cloudTitle).width;
-  ctx.font = "11px sans-serif";
+  ctx.font = "11px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
   const cloudSubW = ctx.measureText(cloudSub).width;
-  const cloudBoxW = Math.max(256, Math.ceil(Math.max(cloudTitleW, cloudSubW)) + 32);
+  const cloudBoxW = Math.max(250, Math.ceil(Math.max(cloudTitleW, cloudSubW)) + 32);
 
-  ctx.fillStyle = "#1e293b";
-  ctx.strokeStyle = "#ef4444";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.roundRect(cloudX - cloudBoxW / 2, cloudY - 22, cloudBoxW, 44, 10);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#f8fafc";
-  ctx.font = "bold 12px sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText(cloudTitle, cloudX, cloudY - 2);
-  ctx.fillStyle = "#94a3b8";
-  ctx.font = "11px sans-serif";
-  ctx.fillText(cloudSub, cloudX, cloudY + 14);
-
-  // RSUs + coverage arcs
+  // Backhaul links first (behind boxes)
   const rsus = liveState ? liveState.rsus : [];
   const rsuCoords = {};
-  const rsuPalette = { 1: "#10b981", 2: "#38bdf8", 3: "#f59e0b" };
+  const rsuStroke = { 1: "#16a34a", 2: "#2563eb", 3: "#d97706" };
+  const rsuTint = { 1: "rgba(22, 163, 74, 0.06)", 2: "rgba(37, 99, 235, 0.06)", 3: "rgba(217, 119, 6, 0.06)" };
 
   rsus.forEach((r) => {
     const rx = xOf(r.position_m);
     const covPx = (r.coverage_radius_m / roadLen) * roadW;
-    const col = rsuPalette[r.rsu_id] || "#38bdf8";
+    const stroke = rsuStroke[r.rsu_id] || "#2563eb";
+    const fill = rsuTint[r.rsu_id] || "rgba(37, 99, 235, 0.06)";
     rsuCoords[r.rsu_id] = { x: rx, y: rsuY };
 
-    // Backhaul fiber link to cloud
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.2)";
+    // Dashed fiber link to cloud
+    ctx.strokeStyle = "#cbd5e1";
     ctx.setLineDash([4, 4]);
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.moveTo(rx, rsuY - 20);
-    ctx.lineTo(cloudX, cloudY + 22);
+    ctx.moveTo(rx, rsuY - 21);
+    ctx.lineTo(cloudX, cloudY + 21);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Coverage ring
-    ctx.fillStyle = `${col}14`;
-    ctx.strokeStyle = `${col}55`;
-    ctx.lineWidth = 1.2;
+    // Coverage arc
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = `${stroke}55`;
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.ellipse(rx, roadY, covPx, 48, 0, Math.PI, Math.PI * 2);
+    ctx.ellipse(rx, roadY, covPx, 46, 0, Math.PI, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  });
 
-    // RSU tower box (auto-sized with measureText)
-    const rsuTitle = `RSU-${r.rsu_id} (${r.cpu_ghz}GHz)`;
-    const rsuSub = `${r.carbon_intensity_g_per_kwh}g • Q:${(r.queue_s * 1000).toFixed(0)}ms`;
-    ctx.font = "bold 12px sans-serif";
-    const rsuW1 = ctx.measureText(rsuTitle).width;
-    ctx.font = "11px sans-serif";
-    const rsuW2 = ctx.measureText(rsuSub).width;
-    const rsuBoxW = Math.max(156, Math.ceil(Math.max(rsuW1, rsuW2)) + 28);
+  // Draw Cloud box
+  ctx.fillStyle = "#ffffff";
+  ctx.strokeStyle = "#94a3b8";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(cloudX - cloudBoxW / 2, cloudY - 21, cloudBoxW, 42, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = "#111827";
+  ctx.font = "600 12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(cloudTitle, cloudX, cloudY - 3);
+  ctx.fillStyle = "#6b7280";
+  ctx.font = "11px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+  ctx.fillText(cloudSub, cloudX, cloudY + 13);
+
+  // Draw RSU boxes (auto-sized with measureText)
+  rsus.forEach((r) => {
+    const rx = xOf(r.position_m);
+    const col = rsuStroke[r.rsu_id] || "#2563eb";
+    const rsuTitle = `RSU-${r.rsu_id} (${r.cpu_ghz} GHz)`;
+    const rsuSub = `${r.carbon_intensity_g_per_kwh} gCO₂/kWh, Q: ${(r.queue_s * 1000).toFixed(0)} ms`;
+    ctx.font = "600 12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    const w1 = ctx.measureText(rsuTitle).width;
+    ctx.font = "11px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    const w2 = ctx.measureText(rsuSub).width;
+    const rsuBoxW = Math.max(168, Math.ceil(Math.max(w1, w2)) + 28);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(rx - rsuBoxW / 2, rsuY - 21, rsuBoxW, 42, 6);
+    ctx.fill();
+    ctx.stroke();
 
     ctx.fillStyle = "#111827";
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(rx - rsuBoxW / 2, rsuY - 22, rsuBoxW, 44, 8);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = "#f8fafc";
-    ctx.font = "bold 12px sans-serif";
+    ctx.font = "600 12px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(rsuTitle, rx, rsuY - 4);
-    ctx.fillStyle = col;
-    ctx.font = "11px sans-serif";
+    ctx.fillText(rsuTitle, rx, rsuY - 3);
+    ctx.fillStyle = "#4b5563";
+    ctx.font = "11px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     ctx.fillText(rsuSub, rx, rsuY + 13);
   });
 
-  // Highway road
-  ctx.fillStyle = "#1e293b";
-  ctx.fillRect(padX, roadY - 22, roadW, 44);
-  ctx.strokeStyle = "#475569";
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([14, 10]);
+  // Road strip (clean neutral dark gray)
+  ctx.fillStyle = "#475569";
   ctx.beginPath();
-  ctx.moveTo(padX, roadY);
-  ctx.lineTo(padX + roadW, roadY);
+  ctx.roundRect(padX, roadY - 21, roadW, 42, 4);
+  ctx.fill();
+
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([12, 10]);
+  ctx.beginPath();
+  ctx.moveTo(padX + 6, roadY);
+  ctx.lineTo(padX + roadW - 6, roadY);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Distance markers
-  ctx.fillStyle = "#64748b";
-  ctx.font = "10px sans-serif";
+  // Distance scale ticks
+  ctx.fillStyle = "#6b7280";
+  ctx.font = "10.5px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
   ctx.textAlign = "center";
   [0, 250, 500, 750, 1000, 1250, 1500].forEach((m) => {
-    ctx.fillText(`${m}m`, xOf(m), roadY + 38);
+    ctx.fillText(`${m} m`, xOf(m), roadY + 36);
   });
 
-  // Active offloading & migration beams
+  // Active offloading & migration lines (flat crisp lines)
   const now = performance.now();
   activeBeams = activeBeams.filter((b) => now - b.born < 950);
   activeBeams.forEach((b) => {
     const e = b.event;
-    const alpha = Math.max(0, 1 - (now - b.born) / 950);
+    const alpha = Math.max(0.15, 1 - (now - b.born) / 950);
     const vx = xOf(e.position_m);
-    const vy = roadY + (e.vehicle_id % 2 === 0 ? -10 : 10);
+    const vy = roadY + (e.vehicle_id % 2 === 0 ? -9 : 9);
 
     if (e.target_type === "edge" && rsuCoords[e.target_rsu]) {
       const dst = rsuCoords[e.target_rsu];
-      const beamColor = e.migrated ? `rgba(168,85,247,${alpha})` : e.cache_hit ? `rgba(16,185,129,${alpha})` : `rgba(56,189,248,${alpha})`;
-      ctx.strokeStyle = beamColor;
-      ctx.lineWidth = 2.6;
+      const stroke = e.migrated
+        ? `rgba(124, 58, 237, ${alpha})`
+        : e.cache_hit
+        ? `rgba(22, 163, 74, ${alpha})`
+        : `rgba(37, 99, 235, ${alpha})`;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
       ctx.moveTo(vx, vy);
-      ctx.lineTo(dst.x, dst.y + 22);
+      ctx.lineTo(dst.x, dst.y + 21);
       ctx.stroke();
 
-      // Migration arc between previous RSU and new RSU
       if (e.migrated && e.prev_rsu_before && rsuCoords[e.prev_rsu_before]) {
         const srcRsu = rsuCoords[e.prev_rsu_before];
-        ctx.strokeStyle = `rgba(168,85,247,${alpha})`;
-        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = `rgba(124, 58, 237, ${alpha})`;
+        ctx.setLineDash([5, 3]);
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(srcRsu.x, srcRsu.y);
-        ctx.quadraticCurveTo((srcRsu.x + dst.x) / 2, rsuY - 50, dst.x, dst.y);
+        ctx.quadraticCurveTo((srcRsu.x + dst.x) / 2, rsuY - 46, dst.x, dst.y);
         ctx.stroke();
+        ctx.setLineDash([]);
       }
     } else if (e.target_type === "cloud") {
-      ctx.strokeStyle = `rgba(239,68,68,${alpha})`;
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = `rgba(220, 38, 38, ${alpha})`;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(vx, vy);
-      ctx.lineTo(cloudX, cloudY + 22);
+      ctx.lineTo(cloudX, cloudY + 21);
       ctx.stroke();
     }
   });
@@ -370,15 +418,18 @@ function drawCanvas() {
   vehicles.forEach((v) => {
     const vx = xOf(v.position_m);
     const vy = roadY + (v.direction > 0 ? 10 : -10);
-    const col = TARGET_COLORS[v.last_target] || "#e2e8f0";
+    const col = TARGET_COLORS[v.last_target] || "#2563eb";
 
-    ctx.fillStyle = col;
+    ctx.fillStyle = "#ffffff";
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.roundRect(vx - 11, vy - 6, 22, 12, 4);
+    ctx.roundRect(vx - 11, vy - 6, 22, 12, 3);
     ctx.fill();
+    ctx.stroke();
 
-    ctx.fillStyle = "#0b1120";
-    ctx.font = "bold 9px sans-serif";
+    ctx.fillStyle = "#111827";
+    ctx.font = "600 9px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(`${v.vehicle_id}`, vx, vy + 3);
   });
@@ -393,8 +444,9 @@ async function loadBenchmark() {
     if (!data.available) return;
 
     const meta = data.meta || {};
+    const totalTasks = (meta.test_episodes || 15) * (meta.episode_steps || 400);
     document.getElementById("bench-meta").textContent =
-      `Seed=${meta.seed} • Eğitim=${meta.train_episodes} Ep • Test=${meta.test_episodes} Ep`;
+      `Seed: ${meta.seed} · Eğitim: ${meta.train_episodes} bölüm · Test: ${meta.test_episodes} bölüm (${totalTasks} görev)`;
 
     document.getElementById("bench-tbody").innerHTML = data.methods
       .map((m) => {
@@ -434,20 +486,20 @@ async function loadBenchmark() {
 function connectWS() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws/live`);
-  const badge = document.getElementById("ws-badge");
 
   ws.onopen = () => {
-    badge.textContent = "Canlı Akış: AKTİF";
-    badge.className = "pill pill-ok";
+    wsConnected = true;
+    updateHeaderStatus(liveState);
   };
   ws.onmessage = (ev) => {
     try {
+      wsConnected = true;
       updateUI(JSON.parse(ev.data));
     } catch {}
   };
   ws.onclose = () => {
-    badge.textContent = "Yeniden Bağlanıyor...";
-    badge.className = "pill pill-warn";
+    wsConnected = false;
+    updateHeaderStatus(liveState);
     setTimeout(connectWS, 1500);
   };
 }
